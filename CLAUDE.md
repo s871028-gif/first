@@ -1,125 +1,125 @@
-# Claude + Codex Integration
+# Claude + Codex インテグレーション
 
-A code generation pipeline that chains Anthropic Claude and OpenAI Codex: Claude plans a specification, Codex generates code, Claude reviews the result. Developed and run within Claude Code.
+Anthropic Claude と OpenAI Codex を連携させたコード生成パイプライン。Claude が仕様を立案し、Codex がコードを生成し、Claude がレビューする。Claude Code 上で開発・実行する。
 
-## Architecture
+## アーキテクチャ
 
 ```
-User Input (task string)
+ユーザー入力 (タスク文字列)
     │
     ▼
-ClaudeAgent.plan()      ─── Generates structured spec (architecture, data structures, edge cases)
+ClaudeAgent.plan()      ─── 仕様書を生成（アーキテクチャ・データ構造・エッジケース）
     │
     ▼
-CodexClient.generate()  ─── Generates Python code from spec
+CodexClient.generate()  ─── 仕様書からPythonコードを生成
     │
     ▼
-ClaudeAgent.review()    ─── Reviews code for correctness, edge cases, readability, bugs
+ClaudeAgent.review()    ─── コードの正確性・エッジケース・可読性・バグをレビュー
     │
     ▼
-Final output (rendered Markdown in terminal)
+最終出力（ターミナルにMarkdownレンダリング）
 ```
 
-### Key classes
+### 主要クラス
 
-| Class | File | Responsibility |
-|-------|------|---------------|
-| `ClaudeAgent` | `src/claude_agent.py` | Wraps Anthropic SDK; exposes `plan(task)` and `review(task, code)` |
-| `CodexClient` | `src/codex_client.py` | Wraps OpenAI SDK; exposes `generate(spec)` |
-| `Pipeline` | `src/pipeline.py` | Orchestrates the three steps; returns `PipelineResult` dataclass |
+| クラス | ファイル | 役割 |
+|--------|----------|------|
+| `ClaudeAgent` | `src/claude_agent.py` | Anthropic SDK のラッパー。`plan(task)` と `review(task, code)` を提供 |
+| `CodexClient` | `src/codex_client.py` | OpenAI SDK のラッパー。`generate(spec)` を提供 |
+| `Pipeline` | `src/pipeline.py` | 3ステップを統括し、`PipelineResult` データクラスを返す |
 
-`PipelineResult` fields: `task`, `spec`, `raw_code`, `review`.
+`PipelineResult` のフィールド: `task`, `spec`, `raw_code`, `review`
 
-## File Structure
+## ファイル構成
 
 ```
 .
-├── main.py              # Typer CLI entry point (generate command)
+├── main.py              # Typer CLI エントリーポイント（generate コマンド）
 ├── src/
-│   ├── __init__.py      # Empty package init
-│   ├── claude_agent.py  # ClaudeAgent: plan() and review()
+│   ├── __init__.py      # 空のパッケージ初期化
+│   ├── claude_agent.py  # ClaudeAgent: plan() と review()
 │   ├── codex_client.py  # CodexClient: generate()
-│   └── pipeline.py      # Pipeline orchestration + PipelineResult
+│   └── pipeline.py      # Pipeline の統括 + PipelineResult
 ├── requirements.txt
 ├── .env.example
 └── .gitignore
 ```
 
-## Setup
+## セットアップ
 
 ```bash
 pip install -r requirements.txt
 cp .env.example .env
-# Edit .env and set your API keys
+# .env を編集して API キーを設定
 ```
 
-## Environment Variables
+## 環境変数
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `ANTHROPIC_API_KEY` | Yes | Anthropic API key |
-| `OPENAI_API_KEY` | Yes | OpenAI API key |
-| `CLAUDE_MODEL` | No | Claude model to use (default: `claude-sonnet-4-6`) |
-| `CODEX_MODEL` | No | Codex model to use (default: `codex-mini-latest`) |
+| 変数名 | 必須 | 説明 |
+|--------|------|------|
+| `ANTHROPIC_API_KEY` | ✓ | Anthropic API キー |
+| `OPENAI_API_KEY` | ✓ | OpenAI API キー |
+| `CLAUDE_MODEL` | - | 使用する Claude モデル（デフォルト: `claude-sonnet-4-6`） |
+| `CODEX_MODEL` | - | 使用する Codex モデル（デフォルト: `codex-mini-latest`） |
 
-`python-dotenv` loads `.env` automatically at runtime.
+`python-dotenv` が実行時に `.env` を自動読み込みする。
 
-## Usage
+## 使い方
 
 ```bash
-# Basic usage
-python main.py "Implement binary search"
+# 基本的な使い方
+python main.py "バイナリサーチを実装してください"
 
-# Also display Claude's specification
-python main.py --show-spec "Implement binary search"
+# Claude が生成した仕様書も表示
+python main.py --show-spec "バイナリサーチを実装してください"
 
-# Also display raw generated code before review
-python main.py --show-raw "Implement binary search"
+# レビュー前の生成コードも表示
+python main.py --show-raw "バイナリサーチを実装してください"
 
-# CLI help
+# ヘルプ表示
 python main.py --help
 ```
 
-## Development Workflows
+## 開発ワークフロー
 
-### Install dependencies
+### 依存関係のインストール
 ```bash
 pip install -r requirements.txt
 ```
 
-### Adding a new pipeline step
-1. Add a method to `ClaudeAgent` or create a new client class in `src/`.
-2. Update `Pipeline.run()` in `src/pipeline.py` to call the new step.
-3. Add the result field to the `PipelineResult` dataclass.
-4. Expose it as an optional CLI flag in `main.py` if needed.
+### パイプラインにステップを追加する手順
+1. `ClaudeAgent` にメソッドを追加、または `src/` に新クライアントクラスを作成する。
+2. `src/pipeline.py` の `Pipeline.run()` で新ステップを呼び出す。
+3. `PipelineResult` データクラスに結果フィールドを追加する。
+4. 必要に応じて `main.py` に CLI フラグを追加する。
 
-### Changing models
-Set `CLAUDE_MODEL` or `CODEX_MODEL` in `.env` — no code changes needed.
+### モデルの変更
+`.env` の `CLAUDE_MODEL` または `CODEX_MODEL` を変更するだけでよい。コードの修正は不要。
 
-### Adding CLI flags
-`main.py` uses [Typer](https://typer.tiangolo.com/). Add a new `bool` parameter with `typer.Option(False, "--flag-name")` to the `generate` function.
+### CLI フラグの追加
+`main.py` は [Typer](https://typer.tiangolo.com/) を使用。`generate` 関数に `typer.Option(False, "--flag-name")` 型の `bool` パラメータを追加する。
 
-## Conventions
+## 規約
 
-- **No tests exist yet.** When adding tests, use `pytest` and place files under `tests/`.
-- **No CI/CD.** There are no GitHub Actions workflows; run checks locally.
-- **System prompts** are defined as module-level constants in `claude_agent.py`, not inline in methods.
-- **Model defaults** live in each client class (`DEFAULT_MODEL` pattern); env vars override them.
-- **Rich** is used for all terminal output — spinners during API calls, Markdown panels for results.
-- **Never commit `.env`** — it is gitignored. Use `.env.example` to document required keys.
-- **Python cache** (`__pycache__`, `*.pyc`, `*.pyo`) and virtual environments (`.venv/`, `venv/`) are gitignored.
+- **テストは未整備。** テストを追加する場合は `pytest` を使い、`tests/` ディレクトリに配置する。
+- **CI/CD なし。** GitHub Actions ワークフローは存在しない。チェックはローカルで実施する。
+- **システムプロンプト** はメソッド内にインラインで書かず、`claude_agent.py` のモジュールレベル定数として定義する。
+- **モデルのデフォルト値** は各クライアントクラス内に持たせ、環境変数で上書きできる設計にする。
+- **Rich** を使ってターミナル出力を統一する（API 呼び出し中はスピナー、結果は Markdown パネル）。
+- **`.env` はコミット禁止。** gitignore 済み。必要なキーは `.env.example` に記載する。
+- `__pycache__`、`*.pyc`、`*.pyo`、仮想環境（`.venv/`、`venv/`）は gitignore 済み。
 
-## Dependencies
+## 依存パッケージ
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `anthropic` | >=0.40.0 | Anthropic Claude API client |
-| `openai` | >=1.50.0 | OpenAI Codex API client |
-| `python-dotenv` | >=1.0.0 | Load `.env` into environment |
-| `typer` | >=0.12.0 | CLI framework |
-| `rich` | >=13.0.0 | Terminal formatting (spinners, Markdown, panels) |
+| パッケージ | バージョン | 用途 |
+|-----------|-----------|------|
+| `anthropic` | >=0.40.0 | Anthropic Claude API クライアント |
+| `openai` | >=1.50.0 | OpenAI Codex API クライアント |
+| `python-dotenv` | >=1.0.0 | `.env` を環境変数に読み込む |
+| `typer` | >=0.12.0 | CLI フレームワーク |
+| `rich` | >=13.0.0 | ターミナル整形（スピナー・Markdown・パネル） |
 
-## Git Branches
+## Git ブランチ
 
-- `claude/add-claude-documentation-I5KbN` — current documentation branch
-- `claude/integrate-codex-claude-code-ssgol` — initial integration branch
+- `claude/add-claude-documentation-I5KbN` — 現在のドキュメント用ブランチ
+- `claude/integrate-codex-claude-code-ssgol` — 初期インテグレーション用ブランチ
