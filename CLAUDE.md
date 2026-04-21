@@ -1,74 +1,109 @@
 # Claude + Codex Integration
 
-Claude Code で開発・実行する、Anthropic Claude と OpenAI Codex を連携させたコード生成パイプライン。
+A code generation pipeline that combines Anthropic Claude and OpenAI Codex. Claude plans a specification and reviews the result; Codex generates the code in between.
 
-## アーキテクチャ
+## Architecture
 
 ```
-ユーザー入力 (タスク)
+User Input (task string)
     │
     ▼
-Claude (Anthropic API)  ─── 仕様書を生成 (plan)
+ClaudeAgent.plan()     → specification (max 1024 tokens)
     │
     ▼
-Codex (OpenAI API)  ─────── コードを生成 (generate)
+CodexClient.generate() → raw code
     │
     ▼
-Claude (Anthropic API)  ─── コードをレビュー (review)
+ClaudeAgent.review()   → final reviewed code (max 2048 tokens)
     │
     ▼
-最終出力
+CLI output via Rich
 ```
 
-## セットアップ
+### Key classes
+
+| Class | File | Responsibility |
+|-------|------|----------------|
+| `ClaudeAgent` | `src/claude_agent.py` | Wraps Anthropic API; exposes `plan(task)` and `review(task, code)` |
+| `CodexClient` | `src/codex_client.py` | Wraps OpenAI Responses API; exposes `generate(spec)` |
+| `Pipeline` | `src/pipeline.py` | Runs the three stages in sequence; returns a `PipelineResult` dataclass |
+| CLI (`generate`) | `main.py` | Typer command; drives the pipeline with Rich spinners and formatted output |
+
+`PipelineResult` fields: `task`, `spec`, `raw_code`, `review`.
+
+## Environment variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `ANTHROPIC_API_KEY` | yes | — | Anthropic API key |
+| `OPENAI_API_KEY` | yes | — | OpenAI API key |
+| `CLAUDE_MODEL` | no | `claude-sonnet-4-6` | Claude model to use |
+| `CODEX_MODEL` | no | `codex-mini-latest` | Codex model to use |
+
+`load_dotenv()` is called in `main.py` before any imports from `src/`, so a `.env` file is sufficient for local development.
+
+## Setup
 
 ```bash
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# .env に API キーを設定
+# Fill in ANTHROPIC_API_KEY and OPENAI_API_KEY in .env
 ```
 
-## 環境変数
-
-| 変数名 | 必須 | 説明 |
-|--------|------|------|
-| `ANTHROPIC_API_KEY` | ✓ | Anthropic API キー |
-| `OPENAI_API_KEY` | ✓ | OpenAI API キー |
-| `CLAUDE_MODEL` | - | 使用するClaudeモデル (default: `claude-sonnet-4-6`) |
-| `CODEX_MODEL` | - | 使用するCodexモデル (default: `codex-mini-latest`) |
-
-## 使い方
+## Usage
 
 ```bash
-# 基本的な使い方
-python main.py "バイナリサーチを実装してください"
+# Run the full pipeline
+python main.py "Implement binary search"
 
-# 仕様書も表示
-python main.py --show-spec "バイナリサーチを実装してください"
+# Also print the generated specification
+python main.py --show-spec "Implement binary search"
 
-# 生成された生コードも表示
-python main.py --show-raw "バイナリサーチを実装してください"
+# Also print the raw code before review
+python main.py --show-raw "Implement binary search"
+
+# All intermediate outputs
+python main.py --show-spec --show-raw "Implement binary search"
+
+# Help
+python main.py --help
 ```
 
-## ファイル構成
+## File structure
 
 ```
 .
-├── main.py              # CLI エントリーポイント
+├── main.py              # CLI entry point (Typer + Rich)
 ├── src/
-│   ├── claude_agent.py  # Claude API: plan() と review()
-│   ├── codex_client.py  # OpenAI API: generate()
-│   └── pipeline.py      # 3ステップのパイプライン
+│   ├── __init__.py
+│   ├── claude_agent.py  # Anthropic API client: plan() and review()
+│   ├── codex_client.py  # OpenAI API client: generate()
+│   └── pipeline.py      # Pipeline orchestrator and PipelineResult dataclass
 ├── requirements.txt
-└── .env.example
+├── .env.example
+└── CLAUDE.md
 ```
 
-## 開発コマンド
+## Dependencies
 
-```bash
-# 依存関係インストール
-pip install -r requirements.txt
+- `anthropic >=0.40.0` — Anthropic Python SDK
+- `openai >=1.50.0` — OpenAI Python SDK (uses `client.responses.create`)
+- `typer >=0.12.0` — CLI framework
+- `rich >=13.0.0` — Terminal formatting and Markdown rendering
+- `python-dotenv >=1.0.0` — `.env` loading
 
-# ヘルプ表示
-python main.py --help
-```
+## Development conventions
+
+- **Commit style:** Conventional Commits (`feat:`, `fix:`, `chore:`, `docs:`, etc.)
+- **Python style:** PEP 8; type hints on public function signatures
+- **System prompts** are module-level string constants (`PLAN_SYSTEM_PROMPT`, `REVIEW_SYSTEM_PROMPT`, `SYSTEM_PROMPT`) — keep them immutable and clearly named
+- **No test suite or linting config exists yet.** When adding tests, use `pytest`. When adding linting, use `ruff` or `flake8`.
+- **Error handling:** API clients raise exceptions on failure; the CLI does not currently catch them — add handling at the `main.py` level if needed
+- **No build system** (no `setup.py` / `pyproject.toml`); run directly with `python main.py`
+
+## Extending the pipeline
+
+- To swap in a different code-generation model, change `CODEX_MODEL` in `.env` or subclass `CodexClient`
+- To add a new pipeline stage, add a method to the relevant client class, update `Pipeline.run()`, and add the new field to `PipelineResult`
+- The `Pipeline.run()` method is the programmatic entry point; `main.py` is only the CLI wrapper
